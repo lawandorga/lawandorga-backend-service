@@ -86,7 +86,11 @@ def sync_collab(
     cr: CollabRepository,
     fr: FolderRepository,
 ) -> Collab:
-    collab = cr.get_document(collab_uuid, __actor, fr)
+    try:
+        collab = cr.get_document(collab_uuid, __actor, fr)
+    except Collab.DoesNotExist as exc:
+        raise UseCaseError("Collab document not found.") from exc
+
     folder = fr.retrieve(org_pk=__actor.org_id, uuid=collab.folder_uuid)
     if not folder.has_access(__actor):
         raise UseCaseError(
