@@ -1,5 +1,4 @@
-from binascii import hexlify
-from secrets import token_bytes
+from secrets import token_hex
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
@@ -36,13 +35,14 @@ class MatrixUser(models.Model):
         )
 
     def save(self, **kwargs):
-        matrix_id = self.matrix_id
-        while self.matrix_id is None or (
-            MatrixUser.objects.filter(matrix_id=matrix_id).exists()
-            or matrix_id.isnumeric()
-        ):
-            matrix_id = hexlify(token_bytes(4)).decode()
-        self.matrix_id = matrix_id
+        if self._state.adding and not self.matrix_id:
+            matrix_id = token_hex(4)
+            while (
+                matrix_id.isnumeric()
+                or MatrixUser.objects.filter(matrix_id=matrix_id).exists()
+            ):
+                matrix_id = token_hex(4)
+            self.matrix_id = matrix_id
         super().save(**kwargs)
 
     @property
