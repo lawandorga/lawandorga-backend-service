@@ -1,6 +1,6 @@
 import logging
 from imaplib import IMAP4_SSL
-from typing import Any, Protocol, Sequence
+from typing import Protocol, Sequence
 
 from django.conf import settings
 from pydantic import BaseModel
@@ -14,7 +14,7 @@ class UidEmail(Protocol):
 
 class RawEmail(BaseModel):
     uid: str
-    data: Any
+    data: bytes
 
 
 class MailInbox:
@@ -22,7 +22,7 @@ class MailInbox:
         self.mailbox = IMAP4_SSL(
             host=settings.MI_EMAIL_HOST, port=settings.MI_EMAIL_PORT
         )
-        self.seen: set[Any] = set()
+        self.seen: set[str] = set()
 
     def __enter__(self):
         return self
@@ -41,25 +41,33 @@ class MailInbox:
         self.mailbox.login(settings.MI_EMAIL_USER, settings.MI_EMAIL_PASSWORD)
         self.mailbox.select("INBOX")
 
+    def _fetch_email(self, uid: str) -> RawEmail | None:
+        status, data = self.mailbox.uid("FETCH", uid, "(RFC822)")
+        if status == "OK":
+            for item in data:
+                if isinstance(item, tuple) and isinstance(item[1], bytes):
+                    return RawEmail(uid=uid, data=item[1])
+        logger.warning("No message returned for mail UID %s", uid)
+        return None
+
     def get_raw_emails(self) -> list[RawEmail]:
         _, [uids] = self.mailbox.uid("SEARCH", "", "ALL")
         emails = []
-        for uid in uids.split():
-            _, data = self.mailbox.uid("FETCH", uid, "(RFC822)")
-            emails.append(RawEmail(uid=uid, data=data))
+        for uid in uids.decode("ascii").split():
+            if email := self._fetch_email(uid):
+                emails.append(email)
         return emails
 
     def get_raw_email(self) -> RawEmail | None:
         _, [uids] = self.mailbox.uid("SEARCH", "", "ALL")
         if not uids:
             return None
-        for uid in uids.split():
+        for uid in uids.decode("ascii").split():
             if uid in self.seen:
                 continue
             self.seen.add(uid)
-            _, data = self.mailbox.uid("FETCH", uid, "(RFC822)")
-            email = RawEmail(uid=uid, data=data)
-            return email
+            if email := self._fetch_email(uid):
+                return email
         return None
 
     def delete_emails(self, emails: Sequence[UidEmail]):

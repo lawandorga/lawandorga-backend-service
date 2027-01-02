@@ -201,9 +201,8 @@ def get_email_info(message: EmailMessage):
 
 def validate_email(raw_email: RawEmail) -> ErrorEmail | ValidatedEmail:
     try:
-        data = raw_email.data
         message: EmailMessage = message_from_bytes(
-            data[0][1], policy=default  # type: ignore
+            raw_email.data, policy=default  # type: ignore
         )
         email_info = get_email_info(message)
         return ValidatedEmail(uid=raw_email.uid, **email_info)
