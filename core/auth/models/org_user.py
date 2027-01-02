@@ -144,6 +144,7 @@ class OrgUser(models.Model):
     updated = models.DateTimeField(auto_now=True)
     # custom manager
     objects = OrgUserManager()
+    get_request_key: Callable[[], UserKey] | None = None
 
     if TYPE_CHECKING:
         mfa_secret: "MultiFactorAuthenticationSecret"

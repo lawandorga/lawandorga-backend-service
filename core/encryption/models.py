@@ -175,6 +175,9 @@ class Keyring(models.Model):
         ):
             return self.__get_user_key_for_test()
 
+        if self.user.get_request_key is not None:
+            return self.user.get_request_key()
+
         return self.__get_user_key_from_session()
 
     def get_user_key_from_password(self, password: str) -> UserKey:

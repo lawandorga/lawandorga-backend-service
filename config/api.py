@@ -3,6 +3,7 @@ from typing import Optional
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 
+from core.auth.domain.user_key import UserKey
 from core.auth.models import OrgUser, StatisticUser, UserProfile
 from core.mail.models import MailUser
 from core.seedwork.api_layer import ApiError
@@ -44,6 +45,21 @@ def get_mail_user(request: HttpRequest) -> MailUser:
     return mail_user
 
 
+def bind_request_key(request: HttpRequest, org_user: OrgUser) -> OrgUser:
+    data = request.session.get("user_key")
+
+    def get_request_key() -> UserKey:
+        if not isinstance(data, dict):
+            raise not_authenticated_error
+        try:
+            return UserKey.create_from_unsafe_dict(data)
+        except AssertionError:
+            raise not_authenticated_error from None
+
+    org_user.get_request_key = get_request_key
+    return org_user
+
+
 def get_org_user(request: HttpRequest) -> OrgUser:
     if not request.user.is_authenticated:
         raise not_authenticated_error
@@ -58,7 +74,7 @@ def get_org_user(request: HttpRequest) -> OrgUser:
 
     org_user = user.org_user
     org_user.check_login_allowed()
-    return org_user
+    return bind_request_key(request, org_user)
 
 
 def get_optional_org_user(request: HttpRequest) -> Optional[OrgUser]:
@@ -79,7 +95,7 @@ def get_optional_org_user(request: HttpRequest) -> Optional[OrgUser]:
         org_user.check_login_allowed()
     except DomainError:
         return None
-    return org_user
+    return bind_request_key(request, org_user)
 
 
 def get_statistics_user(request: HttpRequest) -> StatisticUser:
