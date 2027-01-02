@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from core.collab.models.collab import Collab
 from core.collab.repositories.collab import CollabRepository
 from core.collab.use_cases.collab import (
@@ -63,6 +65,24 @@ def test_collab_sync(db):
     sync_collab(user, collab.uuid, "my-awesome-text")
     loaded = cr.get_document(collab.uuid, user, fr)
     assert loaded.text == "my-awesome-text"
+
+
+def test_sync_missing_collab_returns_command_error(db, client):
+    user = test_helpers.create_org_user()
+    client.login(**user)
+
+    response = client.post(
+        "/api/command/",
+        {
+            "action": "collab/sync_collab",
+            "collab_uuid": str(uuid4()),
+            "text": "Unsaved changes",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["title"] == "Collab document not found."
+    assert not Collab.objects.exists()
 
 
 def test_collab_delete(db):
