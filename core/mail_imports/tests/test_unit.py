@@ -1,10 +1,14 @@
 from email.message import Message
+from unittest.mock import patch
+
+from core.mail_imports.mail_inbox import MailInbox
 
 from core.mail_imports.use_cases.mail_import import (
     ErrorEmail,
     ValidatedEmail,
     assign_email_to_folder_uuid,
     get_date_from_message,
+    validate_email,
 )
 
 
@@ -43,3 +47,32 @@ def test_get_date_from_message_parses_encoded_quoted_date():
     date = get_date_from_message(message)
 
     assert date == "2026-08-23 12:39:32+02:00"
+
+
+def test_import_ignores_flags_before_message():
+    body = b"Subject: Test\r\n\r\nHello"
+    with patch("core.mail_imports.mail_inbox.IMAP4_SSL") as imap:
+        imap.return_value.uid.side_effect = [
+            ("OK", [b"42"]),
+            ("OK", [b"1 (UID 42 FLAGS ())", (b"1 (UID 42 RFC822 {22}", body), b")"]),
+        ]
+        raw = MailInbox().get_raw_email()
+
+    assert raw is not None
+    email = validate_email(raw)
+    assert isinstance(email, ValidatedEmail)
+    assert email.uid == "42"
+    assert email.content == "Hello"
+
+
+def test_incomplete_fetch_skips_to_next_message():
+    with patch("core.mail_imports.mail_inbox.IMAP4_SSL") as imap:
+        imap.return_value.uid.side_effect = [
+            ("OK", [b"42 43"]),
+            ("OK", [b"1 (UID 42 FLAGS ())"]),
+            ("OK", [(b"2 (UID 43 RFC822 {13}", b"Subject: Test"), b")"]),
+        ]
+        raw = MailInbox().get_raw_email()
+
+    assert raw is not None
+    assert raw.uid == "43"
