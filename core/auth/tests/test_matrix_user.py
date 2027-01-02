@@ -48,4 +48,26 @@ def test_userinfo(db, user1):
 def test_matrix_user_create(db):
     user = test_helpers.create_org_user()
     create_matrix_user(user["org_user"])
-    assert MatrixUser.objects.filter(user=user["user"]).count()
+    matrix_user = MatrixUser.objects.get(user=user["user"])
+    assert len(matrix_user.matrix_id) == 8
+    assert not matrix_user.matrix_id.isnumeric()
+
+
+def test_matrix_id_survives_group_change(user1):
+    original_id = user1.matrix_id
+    user1._group = "New group"
+    user1.save()
+    user1.refresh_from_db()
+    assert user1.matrix_id == original_id
+    assert user1.group == "New group"
+
+
+def test_matrix_id_retries_numeric_and_duplicate_candidates(db, monkeypatch):
+    candidates = iter(["abcd1234", "12345678", "abcd1234", "abcde123"])
+    monkeypatch.setattr(
+        "core.auth.models.matrix_user.token_hex", lambda size: next(candidates)
+    )
+    first = UserProfile.objects.create(email="first@example.org", name="First")
+    MatrixUser.objects.create(user=first)
+    user = UserProfile.objects.create(email="another@example.org", name="Another")
+    assert MatrixUser.objects.create(user=user).matrix_id == "abcde123"
